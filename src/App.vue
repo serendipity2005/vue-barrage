@@ -264,8 +264,9 @@ import useAvoidOverlap from "./composables/avoidOverlap";
 import { generateBarrageConfig } from "./data/index";
 import useVideoChange from "./composables/videoChange";
 import useBarrageOpen from "./composables/barrageOpen";
+import useTensorflowUnobstructed from "./composables/tensorflowUnobstructed";
 import usePortraitUnobstructed from "./composables/portraitUnobstructed";
-import useTensorFlowBody from "./composables/tensorFlowBody";
+import useTensorFlowBody from "./composables/success-plus";
 const barrageRenderer = ref();
 // 表情包
 const imageGroupsRef = ref(imageGroups);
@@ -304,7 +305,13 @@ onMounted(() => {
   // 获取弹幕
   generateBarrageDataSet();
 });
-const { beforeFrameRender, isOpenPortraitUnobstructed } = useTensorFlowBody(
+// const { beforeFrameRender, isOpenPortraitUnobstructed } = useTensorFlowBody(
+//   video,
+//   currentVideoItem,
+//   barrageRenderer
+// );
+
+const { beforeFrameRender, isOpenPortraitUnobstructed } = useTensorflowUnobstructed(
   video,
   currentVideoItem,
   barrageRenderer

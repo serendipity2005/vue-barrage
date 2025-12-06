@@ -17,7 +17,7 @@ async function initModel() {
   model = await bodySegmentation.createSegmenter(
     bodySegmentation.SupportedModels.MediaPipeSelfieSegmentation,
     {
-      runtime: "tfjs",
+      runtime: "tfjs", //tfjs 运行时
       modelType: "landscape", // 改为 landscape，精度更高（比 general 好）
       //   solutionPath: "https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation",
     }

@@ -361,7 +361,7 @@ export default class BarrageRenderer {
       );
     }
 
-    // 将内容先绘制到离屏 canvas 中
+    // 清画布
     this.offscreenCanvasCtx.clearRect(
       0,
       0,

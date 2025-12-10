@@ -22,10 +22,19 @@ export default function useTensorflowUnobstructed(
     cachedMask: null as ImageData | null,
     maskVersion: 0,
     timer: null as number | null,
-    interval: 100, // 可以设置较小的间隔，因为不阻塞主线程
+    baseInterval: 20, // 基础间隔(ms)，WebGPU 下可以更小
   };
 
   let lastAppliedMaskVersion = -1;
+  let lastProcessedTime = -1; // 跳过重复帧
+
+  // 【动态间隔】根据播放速率调整处理频率
+  const getDynamicInterval = () => {
+    if (!video.value) return backgroundProcessor.baseInterval;
+    const playbackRate = video.value.playbackRate || 1;
+    // 倍速越快，间隔越短，最小 30ms
+    return Math.max(20, Math.floor(backgroundProcessor.baseInterval / playbackRate));
+  };
 
   // 创建 canvas
   const grabCanvas = document.createElement("canvas");
@@ -71,6 +80,11 @@ export default function useTensorflowUnobstructed(
     if (!currentVideoItem.value?.isUnobstructed || !isOpenPortraitUnobstructed.value) return;
     if (video.value.readyState < 2) return;
 
+    // 跳过同一时间点的帧（视频暂停或卡顿时避免重复处理）
+    const currentTime = video.value.currentTime;
+    if (currentTime === lastProcessedTime) return;
+    lastProcessedTime = currentTime;
+
     backgroundProcessor.isProcessing = true;
 
     const { videoRenderWidth, videoRenderHeight, isWidthSame } = videoRenderSize(
@@ -111,20 +125,27 @@ export default function useTensorflowUnobstructed(
     );
   };
 
-  // 启动后台处理
+  // 启动后台处理（使用动态间隔）
   const startBackgroundProcessing = () => {
     if (backgroundProcessor.timer) return;
     initWorker();
-    backgroundProcessor.timer = window.setInterval(
-      requestSegmentation,
-      backgroundProcessor.interval
-    );
+
+    // 使用 setTimeout 递归调度，每次重新计算间隔
+    const scheduleNext = () => {
+      backgroundProcessor.timer = window.setTimeout(() => {
+        requestSegmentation();
+        if (backgroundProcessor.timer !== null) {
+          scheduleNext(); // 继续调度
+        }
+      }, getDynamicInterval());
+    };
+    scheduleNext();
   };
 
   // 停止后台处理
   const stopBackgroundProcessing = () => {
     if (backgroundProcessor.timer) {
-      clearInterval(backgroundProcessor.timer);
+      clearTimeout(backgroundProcessor.timer); // 改为 clearTimeout
       backgroundProcessor.timer = null;
     }
   };

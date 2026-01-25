@@ -71,6 +71,7 @@ export default class BarrageRenderer {
   offscreenCanvasCtx: CanvasRenderingContext2D;
 
   // 用于生成 ImageBitmap 预渲染数据的 canvas
+  //  createImageBitmap 这个方法需要canvas 才能创建
   preRenderCanvas: HTMLCanvasElement;
   preRenderCanvasCtx: CanvasRenderingContext2D;
   // 预渲染优化器
@@ -101,17 +102,17 @@ export default class BarrageRenderer {
     container, // // 容器 DOM（字符串 ID 或 HTMLElement
     video,
     barrages, // 弹幕数据数组（可选）
-    barrageImages,// 弹幕图片配置（可选）
+    barrageImages, // 弹幕图片配置（可选）
     renderConfig, // 渲染配置（可选）
-    devConfig,  // 开发配置（可选）
+    devConfig, // 开发配置（可选）
     beforeFrameRender, // 每帧渲染前钩子
     afterFrameRender,
     beforeBarrageRender, // 每个弹幕渲染前钩子
     afterBarrageRender,
     mask,
   }: RendererOptions) {
-    this.video = video;  
-    // 创建、处理相关 DOM   
+    this.video = video;
+    // 创建、处理相关 DOM
     this.container = typeof container === "string" ? document.getElementById(container) : container;
 
     this.canvas = document.createElement("canvas");

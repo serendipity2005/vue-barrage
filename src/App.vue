@@ -10,16 +10,17 @@
           controls
           autoplay
           :src="videoSrc"
+          :volume="0.05"
           @play="videoPlay"
           @pause="videoPause"
-          :volume="0.05"
+          @ended="changeNextVideo"
         />
       </div>
       <!-- 弹幕控制部分 -->
       <div class="barrage-container">
         <div class="controls">
           <!-- 弹幕开关 -->
-          <el-switch class="barrage-switch" v-model="barrageOpen" @change="barrageOpenChange" />
+          <el-switch v-model="barrageOpen" class="barrage-switch" @change="barrageOpenChange" />
           <!-- 弹幕渲染配置 -->
           <el-popover
             placement="top"
@@ -32,32 +33,82 @@
             <div class="barrage-setting-inner">
               <div class="setting-type">按类型屏蔽</div>
               <div class="barrage-render-list">
-                <el-checkbox size="large" />
+                <el-checkbox
+                  v-for="item in barrageRenderList"
+                  v-model="item.value"
+                  :label="item.label"
+                  :key="item.key"
+                  size="large"
+                  @change="renderFrame"
+                />
               </div>
               <div class="setting-type">智能云屏蔽</div>
-              <el-slider :step="1" :min="1" :max="10" show-stops show-input size="small" />
-              <el-button type="primary" size="small" style="margin-top: 10px"
+              <el-slider
+                v-model="shieldGrade"
+                :step="1"
+                :min="1"
+                :max="10"
+                show-stops
+                show-input
+                size="small"
+                @change="renderFrame"
+              />
+              <el-button
+                type="primary"
+                size="small"
+                style="margin-top: 10px"
+                @click="isOpenDrawer = true"
                 >添加屏蔽词
               </el-button>
               <div class="setting-type" style="margin-top: 10px">不透明度</div>
-              <el-slider :min="0" :max="100" size="small" />
+              <el-slider
+                v-model="opacity"
+                @change="opacityChange"
+                :min="0"
+                :max="100"
+                size="small"
+              />
               <div class="setting-type">显示区域</div>
-              <el-radio-group size="small" style="margin-top: 10px">
-                <el-radio-button> </el-radio-button>
+              <el-radio-group
+                v-model="currentRenderRegions"
+                size="small"
+                style="margin-top: 10px"
+                @change="renderRegionsChange"
+              >
+                <el-radio-button v-for="item in renderRegions" :label="item.value">
+                  {{ item.label }}
+                </el-radio-button>
               </el-radio-group>
               <div class="setting-type" style="margin-top: 10px">弹幕速度（像素/每秒）</div>
-              <el-radio-group size="small" style="margin-top: 10px">
-                <el-radio-button> </el-radio-button>
+              <el-radio-group
+                v-model="currentSpeed"
+                size="small"
+                style="margin-top: 10px"
+                @change="speedChange"
+              >
+                <el-radio-button v-for="item in speeds" :label="item.value">
+                  {{ item.label }}
+                </el-radio-button>
               </el-radio-group>
               <div class="setting-type" style="margin-top: 10px">弹幕禁止重叠</div>
-              <el-switch class="barrage-switch" />
+              <el-switch
+                v-model="avoidOverlap"
+                class="barrage-switch"
+                @change="avoidOverlapChange"
+              />
               <div class="setting-type" style="margin-top: 10px">描边类型</div>
-              <el-radio-group size="small" style="margin-top: 10px">
-                <el-radio-button> </el-radio-button>
+              <el-radio-group v-model="currentStrokeShadowId" size="small" style="margin-top: 10px">
+                <el-radio-button v-for="item in fontStrokeAndShadowConfigs" :label="item.id">
+                  {{ item.name }}
+                </el-radio-button>
               </el-radio-group>
-              <template>
+              <template v-if="currentVideoItem?.isUnobstructed">
                 <div class="setting-type" style="margin-top: 10px">人像防挡</div>
-                <el-switch class="barrage-switch" />
+                <el-switch
+                  v-model="isOpenPortraitUnobstructed"
+                  class="barrage-switch"
+                  @change="renderFrame"
+                />
               </template>
             </div>
             <template #reference>
@@ -67,7 +118,13 @@
             </template>
           </el-popover>
           <!-- 弹幕发送 -->
-          <el-input placeholder="ヾ(*´▽‘*)ﾉ 发个弹幕呗 ！！" size="small" style="margin-left: 10px">
+          <el-input
+            v-model="barrageText"
+            placeholder="ヾ(*´▽‘*)ﾉ 发个弹幕呗 ！！"
+            size="small"
+            style="margin-left: 10px"
+            @keyup.enter="sendBarrage"
+          >
             <template #prepend>
               <el-popover
                 placement="top"
@@ -79,16 +136,26 @@
               >
                 <div class="barrage-setting-inner">
                   <div class="setting-type">字号</div>
-                  <el-radio-group size="small" class="mg-10">
-                    <el-radio-button> </el-radio-button>
+                  <el-radio-group v-model="currentFontsize" size="small" class="mg-10">
+                    <el-radio-button v-for="item in fontSizes" :label="item.value">
+                      {{ item.label }}
+                    </el-radio-button>
                   </el-radio-group>
                   <div class="setting-type">模式</div>
-                  <el-radio-group size="small" class="mg-10">
-                    <el-radio-button> </el-radio-button>
+                  <el-radio-group v-model="currentBarrageMode" size="small" class="mg-10">
+                    <el-radio-button v-for="item in barrageModes" :label="item.value">
+                      {{ item.label }}
+                    </el-radio-button>
                   </el-radio-group>
                   <div class="setting-type">颜色</div>
                   <div class="colors mg-10">
-                    <div :class="['color-item']"></div>
+                    <div
+                      v-for="color in barrageColors"
+                      :key="color"
+                      :class="['color-item', { 'color-active': color === currentBarrageColor }]"
+                      :style="`background:${color}`"
+                      @click="currentBarrageColor = color"
+                    ></div>
                   </div>
                 </div>
                 <template #reference>
@@ -110,11 +177,20 @@
                 trigger="hover"
               >
                 <div class="image-select">
-                  <el-radio-group size="small" style="margin-bottom: 10px">
-                    <el-radio-button> </el-radio-button>
+                  <el-radio-group v-model="currentGroupId" size="small" style="margin-bottom: 10px">
+                    <el-radio-button v-for="group in imageGroupsRef" :label="group.id">
+                      {{ group.label }}
+                    </el-radio-button>
                   </el-radio-group>
                   <el-scrollbar height="370px">
-                    <img class="barrage-img" />
+                    <img
+                      v-for="img in currentGroup.images"
+                      :id="img.id"
+                      :src="img.url"
+                      class="barrage-img"
+                      :style="`width: ${img.width}px;height: ${img.height}px;`"
+                      @click="barrageImgClick(img)"
+                    />
                   </el-scrollbar>
                 </div>
                 <template #reference>
@@ -126,8 +202,8 @@
             </template>
             <template #append>
               <el-button-group>
-                <el-button>发送</el-button>
-                <el-button>发祝福</el-button>
+                <el-button @click="sendBarrage">发送</el-button>
+                <el-button @click="sendBlessingBarrage">发祝福</el-button>
                 <el-popover
                   placement="top"
                   :width="250"
@@ -146,19 +222,29 @@
                         <div class="setting-item">
                           <div class="label">x</div>
                           <div class="right-setting">
-                            <el-input-number :precision="1" :step="0.1" size="small" />
+                            <el-input-number
+                              v-model="seniorBarrageConfig.startLocation.x"
+                              :precision="1"
+                              :step="0.1"
+                              size="small"
+                            />
                           </div>
                         </div>
                         <div class="setting-item">
                           <div class="label">y</div>
                           <div class="right-setting">
-                            <el-input-number :precision="1" :step="0.1" size="small" />
+                            <el-input-number
+                              v-model="seniorBarrageConfig.startLocation.y"
+                              :precision="1"
+                              :step="0.1"
+                              size="small"
+                            />
                           </div>
                         </div>
                         <div class="setting-item">
                           <div class="label">类型</div>
                           <div class="right-setting">
-                            <el-radio-group>
+                            <el-radio-group v-model="seniorBarrageConfig.startLocation.type">
                               <el-radio label="PERCENT">百分比</el-radio>
                               <el-radio label="PIXEL">像素</el-radio>
                             </el-radio-group>
@@ -167,13 +253,21 @@
                         <div class="setting-item">
                           <div class="label">x 轴偏移</div>
                           <div class="right-setting">
-                            <el-input-number :step="1" size="small" />
+                            <el-input-number
+                              v-model="seniorBarrageConfig.startLocation.offsetX"
+                              :step="1"
+                              size="small"
+                            />
                           </div>
                         </div>
                         <div class="setting-item">
                           <div class="label">y 轴偏移</div>
                           <div class="right-setting">
-                            <el-input-number :step="1" size="small" />
+                            <el-input-number
+                              v-model="seniorBarrageConfig.startLocation.offsetY"
+                              :step="1"
+                              size="small"
+                            />
                           </div>
                         </div>
                       </div>
@@ -182,19 +276,29 @@
                         <div class="setting-item">
                           <div class="label">x</div>
                           <div class="right-setting">
-                            <el-input-number :precision="1" :step="0.1" size="small" />
+                            <el-input-number
+                              v-model="seniorBarrageConfig.endLocation.x"
+                              :precision="1"
+                              :step="0.1"
+                              size="small"
+                            />
                           </div>
                         </div>
                         <div class="setting-item">
                           <div class="label">y</div>
                           <div class="right-setting">
-                            <el-input-number :precision="1" :step="0.1" size="small" />
+                            <el-input-number
+                              v-model="seniorBarrageConfig.endLocation.y"
+                              :precision="1"
+                              :step="0.1"
+                              size="small"
+                            />
                           </div>
                         </div>
                         <div class="setting-item">
                           <div class="label">类型</div>
                           <div class="right-setting">
-                            <el-radio-group>
+                            <el-radio-group v-model="seniorBarrageConfig.endLocation.type">
                               <el-radio label="PERCENT">百分比</el-radio>
                               <el-radio label="PIXEL">像素</el-radio>
                             </el-radio-group>
@@ -203,31 +307,42 @@
                         <div class="setting-item">
                           <div class="label">x 轴偏移</div>
                           <div class="right-setting">
-                            <el-input-number :step="1" size="small" />
+                            <el-input-number
+                              v-model="seniorBarrageConfig.endLocation.offsetX"
+                              :step="1"
+                              size="small"
+                            />
                           </div>
                         </div>
                         <div class="setting-item">
                           <div class="label">y 轴偏移</div>
                           <div class="right-setting">
-                            <el-input-number :step="1" size="small" />
+                            <el-input-number
+                              v-model="seniorBarrageConfig.endLocation.offsetY"
+                              :step="1"
+                              size="small"
+                            />
                           </div>
                         </div>
                       </div>
                       <div class="setting-type">生存时间（毫秒为单位）</div>
                       <div class="setting-items">
-                        <el-input-number size="small" />
+                        <el-input-number v-model="seniorBarrageConfig.totalDuration" size="small" />
                       </div>
                       <div class="setting-type">延迟时间（毫秒为单位）</div>
                       <div class="setting-items">
-                        <el-input-number size="small" />
+                        <el-input-number v-model="seniorBarrageConfig.delay" size="small" />
                       </div>
                       <div class="setting-type">运动时长（毫秒为单位）</div>
                       <div class="setting-items">
-                        <el-input-number size="small" />
+                        <el-input-number
+                          v-model="seniorBarrageConfig.motionDuration"
+                          size="small"
+                        />
                       </div>
                     </div>
                     <div class="footer">
-                      <el-button type="primary">发送</el-button>
+                      <el-button type="primary" @click="sendSeniorBarrage">发送</el-button>
                     </div>
                   </div>
                   <template #reference>
@@ -239,85 +354,197 @@
           </el-input>
           <!-- 视频切换 -->
           <el-select v-model="currentVideo" style="margin-left: 10px">
-            <el-option v-for="item in videos" :label="item.name" :value="item.id" :key="item.id" />
+            <el-option v-for="item in videos" :key="item.id" :label="item.name" :value="item.id" />
           </el-select>
         </div>
       </div>
     </div>
     <!-- 屏蔽词相关 -->
-    <el-drawer title="屏蔽词管理" :direction="'rtl'" modal-class="drawer-modal">
-      <el-tag style="margin-right: 10px" closable :disable-transitions="false"> </el-tag>
-      <el-input ref="InputRef" class="ml-1 w-20" size="small" />
-      <el-button class="button-new-tag ml-1" size="small"> + New Word </el-button>
-      <el-button size="small"> Clear All </el-button>
+    <el-drawer
+      v-model="isOpenDrawer"
+      title="屏蔽词管理"
+      :direction="'rtl'"
+      modal-class="drawer-modal"
+    >
+      <el-tag
+        v-for="tag in shieldWords"
+        :key="tag"
+        style="margin-right: 10px"
+        closable
+        :disable-transitions="false"
+        @close="handleClose(tag)"
+      >
+        {{ tag }}
+      </el-tag>
+      <el-input
+        v-if="shieldWordInputVisible"
+        ref="InputRef"
+        v-model="shieldWordInputValue"
+        class="ml-1 w-20"
+        size="small"
+        @keyup.enter="handleInputConfirm"
+        @blur="handleInputConfirm"
+      />
+      <el-button v-else class="button-new-tag ml-1" size="small" @click="showInput">
+        + New Word
+      </el-button>
+      <el-button size="small" @click="shieldWords = []"> Clear All </el-button>
     </el-drawer>
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
-import { imageGroups, barrageImages, generateBarrageData } from "./data";
-import BarrageRenderer from "../lib";
-import useRenderRegion from "./composables/renderRegion";
-import useOpacity from "./composables/opacity";
-import useAvoidOverlap from "./composables/avoidOverlap";
-import { generateBarrageConfig } from "./data/index";
-import useVideoChange from "./composables/videoChange";
-import useBarrageOpen from "./composables/barrageOpen";
-import useTensorflowUnobstructed from "./composables/tensorflowUnobstructed";
-import usePortraitUnobstructed from "./composables/portraitUnobstructed";
-import useTensorFlowBody from "./composables/success-plus";
-const barrageRenderer = ref();
-// 表情包
-const imageGroupsRef = ref(imageGroups);
-const video = ref(); // video 元素 videoref
-// 显示区域
-const { renderRegions, currentRenderRegions, renderRegionsChange } =
-  useRenderRegion(barrageRenderer);
+import BarrageRenderer, { BaseBarrage } from "../lib/index.ts";
+import { onMounted, ref, computed, watch, Ref } from "vue";
 
-const { avoidOverlap, avoidOverlapChange } = useAvoidOverlap(barrageRenderer);
-const { opacity } = useOpacity(barrageRenderer);
-const { videos, currentVideo, currentVideoItem, videoSrc, changeNextVideo } = useVideoChange();
+import { barrageImages, ImageGroups, imageGroups, generateBarrageData } from "./data";
+import {
+  useBarrageOpen,
+  useDisable,
+  useResize,
+  useOpacity,
+  useRenderRegion,
+  useSpeed,
+  useAvoidOverlap,
+  useVideoChange,
+  useSendBarrage,
+  usePortraitUnobstructed,
+  useFontStrokeAndShadow,
+} from "./composables";
+import useTensorflowUnobstructed from "./composables/tensorflowUnobstructed.ts";
+
+const barrageRenderer = ref<BarrageRenderer>();
+const video = ref();
+
+// 所有的 group
+const imageGroupsRef = ref<ImageGroups[]>(imageGroups);
+// 当前显示的 group id
+const currentGroupId = ref(2);
+// 当前应该显示的 group
+const currentGroup = computed(
+  () => imageGroupsRef.value.find((group) => group.id === currentGroupId.value)!
+);
+
 onMounted(() => {
-  //  初始化渲染器
+  // 创建 BarrageRenderer 实例
   barrageRenderer.value = new BarrageRenderer({
     container: "container",
     video: video.value,
     barrageImages,
     renderConfig: {
       heightReduce: 70,
-      speed: 100,
+      speed: currentSpeed.value,
       renderRegion: currentRenderRegions.value,
       fontWeight: "bold",
-      opacity: opacity.value,
+      opacity: opacity.value / 100,
       avoidOverlap: avoidOverlap.value,
-      // barrageFilter
-      // priorBorderCustomRender
+      ...currentStrokeShadowConfig.value,
+      barrageFilter: (barrage: BaseBarrage) => {
+        // 弹幕类型的过滤
+        if (disableJudges.value.some((disableJudge) => disableJudge(barrage))) return false;
+        // 弹幕等级过滤
+        if (barrage.addition?.grade < shieldGrade.value) return false;
+        // 关键词过滤
+        if (shieldWords.value.some((word) => barrage.text.includes(word))) return false;
+        // 其他情况，不过滤
+        return true;
+      },
+      priorBorderCustomRender: ({ ctx, barrage }) => {
+        ctx.save();
+
+        // 设定矩形左上角的偏移量
+        const leftOffset = 6;
+        const topOffset = 2;
+        const { left, top, width, height } = barrage;
+        // 设置圆角矩形路径
+        ctx.roundRect(
+          left - leftOffset,
+          top - topOffset,
+          width + 2 * leftOffset,
+          height + 2 * topOffset,
+          10
+        );
+        // 绘制边框
+        ctx.strokeStyle = "#89D5FF";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        // 绘制背景色
+        ctx.fillStyle = "rgba(137, 213, 255, 0.3)";
+        ctx.fill();
+
+        ctx.restore();
+      },
     },
     devConfig: {
       isRenderFPS: true,
-      isRenderBarrageBorder: true,
+      isRenderBarrageBorder: false,
       isLogKeyData: true,
     },
-    // 钩子函数
     beforeFrameRender,
   });
-  // 获取弹幕
+
   generateBarrageDataSet();
 });
-// const { beforeFrameRender, isOpenPortraitUnobstructed } = useTensorFlowBody(
-//   video,
-//   currentVideoItem,
-//   barrageRenderer
-// );
 
-const { beforeFrameRender, isOpenPortraitUnobstructed } = useTensorflowUnobstructed(
-  video,
-  currentVideoItem,
-  barrageRenderer
-);
-// 获取新的弹幕并set
+// 和 video 结合
+const videoPlay = () => {
+  // console.log('app play');
+  barrageRenderer.value?.play();
+};
+const videoPause = () => {
+  // console.log('app pause');
+  barrageRenderer.value?.pause();
+};
+
+// 是否打开弹幕
+const { barrageOpen, barrageOpenChange } = useBarrageOpen(barrageRenderer);
+
+// 屏蔽相关
+const {
+  barrageRenderList,
+  disableJudges,
+  shieldGrade,
+  shieldWords,
+  isOpenDrawer,
+  handleClose,
+  shieldWordInputVisible,
+  shieldWordInputValue,
+  handleInputConfirm,
+  InputRef,
+  showInput,
+} = useDisable();
+
+// 触发一帧的渲染
+const renderFrame = () => {
+  barrageRenderer.value?.renderFrame();
+};
+
+watch(shieldWords, renderFrame, {
+  deep: true,
+});
+
+// 尺寸变化 Canvas 自适应
+useResize(barrageRenderer);
+
+// 弹幕透明度
+const { opacity, opacityChange } = useOpacity(barrageRenderer);
+
+// 显示区域
+const { renderRegions, currentRenderRegions, renderRegionsChange } =
+  useRenderRegion(barrageRenderer);
+
+// 弹幕速度
+const { speeds, currentSpeed, speedChange } = useSpeed(barrageRenderer);
+
+// 弹幕是否遮挡
+const { avoidOverlap, avoidOverlapChange } = useAvoidOverlap(barrageRenderer);
+
+// 视频切换
+const { videos, currentVideo, currentVideoItem, videoSrc, changeNextVideo } = useVideoChange();
+
+// 获取新的弹幕并 set
 const generateBarrageDataSet = () => {
+  // 获取弹幕数据
   const barrages = generateBarrageData(currentVideo.value, {
     isFixed: true,
     isScroll: true,
@@ -330,18 +557,40 @@ const generateBarrageDataSet = () => {
     specialNum: 100,
   });
 
-  // !!!!! 关键  获取弹幕数据
   barrageRenderer.value?.setBarrages(barrages);
 };
-const videoPlay = () => {
-  // 播放时执行弹幕的播放
-  barrageRenderer.value.play();
-};
-const videoPause = () => {
-  // 暂停时执行弹幕的暂停
-  barrageRenderer.value.pause();
-};
-const { barrageOpen, barrageOpenChange } = useBarrageOpen(barrageRenderer);
+
+watch(currentVideo, generateBarrageDataSet);
+
+// 发送的弹幕（这里只处理发送滚动弹幕、顶部弹幕、底部弹幕）
+const {
+  barrageText,
+  barrageImgClick,
+  fontSizes,
+  currentFontsize,
+  barrageModes,
+  currentBarrageMode,
+  barrageColors,
+  currentBarrageColor,
+  sendBarrage,
+  seniorBarrageConfig,
+  sendSeniorBarrage,
+  sendBlessingBarrage,
+} = useSendBarrage(barrageRenderer, video);
+
+// 蒙版相关
+// const {
+//   beforeFrameRender,
+//   isOpenPortraitUnobstructed,
+// } = usePortraitUnobstructed(video, currentVideoItem, barrageRenderer as Ref<BarrageRenderer>);
+const { beforeFrameRender, isOpenPortraitUnobstructed } = useTensorflowUnobstructed(
+  video,
+  currentVideoItem,
+  barrageRenderer as Ref<BarrageRenderer>
+);
+// 字体描边、阴影相关
+const { fontStrokeAndShadowConfigs, currentStrokeShadowId, currentStrokeShadowConfig } =
+  useFontStrokeAndShadow(barrageRenderer);
 </script>
 
 <style scoped lang="less">
